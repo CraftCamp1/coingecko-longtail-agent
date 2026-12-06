@@ -18,9 +18,11 @@ interface CacheItem<T> {
 }
 
 const responseCache = new Map<string, CacheItem<unknown>>();
+let lastPublicNetworkCallAt = 0;
 
 export function clearToolCache(): void {
   responseCache.clear();
+  lastPublicNetworkCallAt = 0;
 }
 
 export function looksLikeSolanaAddress(input: string): boolean {
@@ -128,6 +130,7 @@ export async function fetchCoinGeckoTracked<T>(
     bypassCache?: boolean;
     maxRetries?: number;
     nowFn?: () => number;
+    minPublicGapMs?: number;
   } = {},
 ): Promise<FetchJsonResult<T>> {
   const { url, headers } = buildCoinGeckoRequest(path, settings);
@@ -148,12 +151,23 @@ export async function fetchCoinGeckoTracked<T>(
     }
   }
 
+  // Shared polite spacing on $0 public tier prevents Cloudflare 429 bursts (which omit CORS headers)
+  const minGap =
+    options.minPublicGapMs ?? (settings.coingeckoTier === 'public' ? 2800 : 0);
+  if (minGap > 0 && lastPublicNetworkCallAt > 0) {
+    const elapsed = nowFn() - lastPublicNetworkCallAt;
+    if (elapsed < minGap) {
+      await sleep(minGap - elapsed);
+    }
+  }
+
   const fetchImpl = options.fetchImpl ?? fetch;
   const maxRetries = options.maxRetries ?? 1;
   let attempt = 0;
 
   while (true) {
     const started = nowFn();
+    if (minGap > 0) lastPublicNetworkCallAt = started;
     try {
       const response = await fetchImpl(url, { headers });
       const latencyMs = Math.max(0, nowFn() - started);
@@ -309,7 +323,12 @@ export async function runScanPoolsTool(
   targetMint: string | undefined,
   settings: Pick<AgentSettings, 'coingeckoTier' | 'coingeckoApiKey'>,
   nextIds: { nextToolId: () => string; nextCitationId: () => string },
-  options: { fetchImpl?: typeof fetch; bypassCache?: boolean; nowFn?: () => number } = {},
+  options: {
+    fetchImpl?: typeof fetch;
+    bypassCache?: boolean;
+    nowFn?: () => number;
+    minPublicGapMs?: number;
+  } = {},
 ): Promise<{
   pools: ScreenedPool[];
   toolCall: ToolCallRecord;
@@ -492,7 +511,12 @@ export async function runFetchOhlcvTool(
   pool: ScreenedPool,
   settings: Pick<AgentSettings, 'coingeckoTier' | 'coingeckoApiKey'>,
   nextIds: { nextToolId: () => string; nextCitationId: () => string },
-  options: { fetchImpl?: typeof fetch; bypassCache?: boolean; nowFn?: () => number } = {},
+  options: {
+    fetchImpl?: typeof fetch;
+    bypassCache?: boolean;
+    nowFn?: () => number;
+    minPublicGapMs?: number;
+  } = {},
 ): Promise<{
   momentum: OhlcvMomentum;
   toolCall: ToolCallRecord;
@@ -579,7 +603,12 @@ export async function runTokenInfoFallbackTool(
   symbol: string,
   settings: Pick<AgentSettings, 'coingeckoTier' | 'coingeckoApiKey'>,
   nextIds: { nextToolId: () => string; nextCitationId: () => string },
-  options: { fetchImpl?: typeof fetch; bypassCache?: boolean; nowFn?: () => number } = {},
+  options: {
+    fetchImpl?: typeof fetch;
+    bypassCache?: boolean;
+    nowFn?: () => number;
+    minPublicGapMs?: number;
+  } = {},
 ): Promise<{
   top10Pct: number | null;
   gtScore: number | null;

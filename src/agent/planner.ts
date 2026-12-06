@@ -177,7 +177,7 @@ export async function runSentinelMission(
     config.targetMint,
     config.settings,
     nextIds,
-    { fetchImpl, bypassCache: config.bypassCache, nowFn },
+    { fetchImpl, bypassCache: config.bypassCache, nowFn, minPublicGapMs: pacingMs },
   );
   toolCalls.push(scanRes.toolCall);
   if (scanRes.citation) citations.push(scanRes.citation);
@@ -229,11 +229,11 @@ export async function runSentinelMission(
   for (let i = 0; i < candidates.length; i++) {
     const pool = candidates[i];
     if (i < detailBudget) {
-      if (pacingMs > 0) await pause(pacingMs);
       const ohlcvRes = await runFetchOhlcvTool(pool, config.settings, nextIds, {
         fetchImpl,
         bypassCache: config.bypassCache,
         nowFn,
+        minPublicGapMs: pacingMs,
       });
       momentumMap.set(pool.poolAddress, ohlcvRes.momentum);
       toolCalls.push(ohlcvRes.toolCall);
@@ -304,10 +304,8 @@ export async function runSentinelMission(
   const authorityMap = new Map<string, SolanaAuthorityVerification>();
   for (let i = 0; i < candidates.length; i++) {
     const pool = candidates[i];
-    if (i < detailBudget && pacingMs > 0) {
-      await pause(pacingMs);
-    } else if (i > 0) {
-      await pause(Math.min(200, pacingMs));
+    if (i > 0 && pacingMs > 0) {
+      await pause(Math.min(180, pacingMs));
     }
     const rpcRes = await runVerifySolanaRpcTool(
       pool.baseMint,
@@ -318,6 +316,7 @@ export async function runSentinelMission(
         fetchImpl,
         bypassCache: config.bypassCache,
         nowFn,
+        minPublicGapMs: pacingMs,
         allowCoinGeckoTokenInfoFallback: i < detailBudget,
       },
     );

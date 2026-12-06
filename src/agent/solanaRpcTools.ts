@@ -124,6 +124,7 @@ export async function runVerifySolanaRpcTool(
     fetchImpl?: typeof fetch;
     bypassCache?: boolean;
     nowFn?: () => number;
+    minPublicGapMs?: number;
     allowCoinGeckoTokenInfoFallback?: boolean;
   } = {},
 ): Promise<{

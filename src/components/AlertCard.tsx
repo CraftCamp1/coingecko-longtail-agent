@@ -107,7 +107,7 @@ export function AlertCard({ alert, onSelectCitation }: AlertCardProps) {
 
         <button
           type="button"
-          className="btn-ghost btn-sm"
+          className="btn-ghost btn-sm inspect-evidence-btn"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
         >

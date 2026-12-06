@@ -336,7 +336,9 @@ export function buildCitedAlert(
         : `WATCH ${pool.baseSymbol}/${pool.quoteSymbol} — Risk ${score.totalScore}/100`;
 
   const rationale = primaryRisk
-    ? `${primaryRisk.message} [${primaryRisk.citationId}] Liquidity ${formatUsd(pool.reserveUsd)}, 24h vol ${formatUsd(pool.volume24hUsd)} [${poolCite}].`
+    ? primaryRisk.code.startsWith('LIQ_')
+      ? `${primaryRisk.message} [${primaryRisk.citationId}] 24h volume ${formatUsd(pool.volume24hUsd)}, ${pool.buys24h} buys / ${pool.sells24h} sells [${poolCite}].`
+      : `${primaryRisk.message} [${primaryRisk.citationId}] Liquidity ${formatUsd(pool.reserveUsd)}, 24h vol ${formatUsd(pool.volume24hUsd)} [${poolCite}].`
     : `All grounded liquidity, OHLCV (${momentum.regime}), and Solana RPC authority checks passed [${citationIds.join(', ')}].`;
 
   return {
