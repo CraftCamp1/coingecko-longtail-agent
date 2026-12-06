@@ -74,9 +74,9 @@ export function getDefaultSettings(): AgentSettings {
   return {
     coingeckoTier,
     coingeckoApiKey: apiKey,
-    solanaRpcUrl: readEnv('VITE_SOLANA_RPC_URL') || 'https://solana.api.pocket.network',
+    solanaRpcUrl: readEnv('VITE_SOLANA_RPC_URL') || 'https://solana-rpc.publicnode.com',
     solanaRpcFallbackUrl:
-      readEnv('VITE_SOLANA_RPC_FALLBACK_URL') || 'https://solana-rpc.publicnode.com',
+      readEnv('VITE_SOLANA_RPC_FALLBACK_URL') || 'https://solana.api.pocket.network',
     byokBaseUrl: readEnv('VITE_BYOK_LLM_BASE_URL') || '',
     byokModel: readEnv('VITE_BYOK_LLM_MODEL') || '',
     byokApiKey: readEnv('VITE_BYOK_LLM_API_KEY') || '',

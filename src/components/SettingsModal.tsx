@@ -15,9 +15,9 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
     onSave({
       ...draft,
       coingeckoApiKey: draft.coingeckoApiKey.trim(),
-      solanaRpcUrl: draft.solanaRpcUrl.trim() || 'https://solana.api.pocket.network',
+      solanaRpcUrl: draft.solanaRpcUrl.trim() || 'https://solana-rpc.publicnode.com',
       solanaRpcFallbackUrl:
-        draft.solanaRpcFallbackUrl.trim() || 'https://solana-rpc.publicnode.com',
+        draft.solanaRpcFallbackUrl.trim() || 'https://solana.api.pocket.network',
       byokBaseUrl: draft.byokBaseUrl.trim(),
       byokModel: draft.byokModel.trim(),
       byokApiKey: draft.byokApiKey.trim(),
@@ -81,7 +81,7 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
                 type="url"
                 value={draft.solanaRpcUrl}
                 onChange={(e) => setDraft({ ...draft, solanaRpcUrl: e.target.value })}
-                placeholder="https://solana.api.pocket.network"
+                placeholder="https://solana-rpc.publicnode.com"
               />
             </div>
             <div className="field-row">
@@ -91,7 +91,7 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
                 type="url"
                 value={draft.solanaRpcFallbackUrl}
                 onChange={(e) => setDraft({ ...draft, solanaRpcFallbackUrl: e.target.value })}
-                placeholder="https://solana-rpc.publicnode.com"
+                placeholder="https://solana.api.pocket.network"
               />
             </div>
             <p className="field-hint">

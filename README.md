@@ -39,7 +39,7 @@ Tier routing in `src/agent/coingeckoTools.ts`:
 
 ## How Solana Is Used
 
-- **Live On-Chain Authority Verification (`src/agent/solanaRpcTools.ts`):** Every screened candidate triggers read-only Solana mainnet JSON-RPC `getAccountInfo` (`encoding: "jsonParsed"`) against `VITE_SOLANA_RPC_URL` (default `https://solana.api.pocket.network`, with automatic failover to `https://solana-rpc.publicnode.com`) to verify SPL Token / Token-2022 **Mint Authority**, **Freeze Authority**, `supply`, and `decimals`.
+- **Live On-Chain Authority Verification (`src/agent/solanaRpcTools.ts`):** Every screened candidate triggers read-only Solana mainnet JSON-RPC `getAccountInfo` (`encoding: "jsonParsed"`) against `VITE_SOLANA_RPC_URL` (default `https://solana-rpc.publicnode.com`, with automatic failover to `https://solana.api.pocket.network`) to verify SPL Token / Token-2022 **Mint Authority**, **Freeze Authority**, `supply`, and `decimals`.
 - **On-Chain Holder Concentration (`src/agent/solanaRpcTools.ts`):** Calls `getTokenLargestAccounts` to compute exact top-10 concentration (`sum(top10) / totalSupply * 100`) on indexed Solana RPC nodes; when a public RPC reports secondary indexes unavailable, logs the exact RPC status and falls back to CoinGecko token info or marks concentration `UNVERIFIED (fail-closed)`.
 - **Solana Explorer & DEX Deep Links:** Every cited alert links directly to Solscan (`/token/{mint}`) and GeckoTerminal (`/solana/pools/{pool}`).
 

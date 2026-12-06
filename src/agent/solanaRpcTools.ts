@@ -137,8 +137,8 @@ export async function runVerifySolanaRpcTool(
   const toolCalls: ToolCallRecord[] = [];
   const citations: Citation[] = [];
 
-  const primaryRpc = settings.solanaRpcUrl.trim() || 'https://solana.api.pocket.network';
-  const fallbackRpc = settings.solanaRpcFallbackUrl.trim() || 'https://solana-rpc.publicnode.com';
+  const primaryRpc = settings.solanaRpcUrl.trim() || 'https://solana-rpc.publicnode.com';
+  const fallbackRpc = settings.solanaRpcFallbackUrl.trim() || 'https://solana.api.pocket.network';
 
   // Step 3a: Live getAccountInfo (mintAuthority, freezeAuthority, supply, decimals)
   let usedRpc = primaryRpc;
@@ -257,9 +257,13 @@ export async function runVerifySolanaRpcTool(
   }
 
   // Step 3b: Live getTokenLargestAccounts (top-10 holder concentration)
+  // Note: free publicnode.com rejects secondary-index RPC calls with HTTP 403 unless using an indexed RPC.
+  const isUnindexedPublicNode =
+    typeof window !== 'undefined' && usedRpc.includes('solana-rpc.publicnode.com');
   const shouldCallRpcLargest =
-    options.allowCoinGeckoTokenInfoFallback !== false ||
-    !usedRpc.includes('solana.api.pocket.network');
+    !isUnindexedPublicNode &&
+    (options.allowCoinGeckoTokenInfoFallback !== false ||
+      !usedRpc.includes('solana.api.pocket.network'));
   const largestRes = shouldCallRpcLargest
     ? await postJsonRpc<RpcLargestAccountsPayload>(
         usedRpc,
@@ -276,7 +280,9 @@ export async function runVerifySolanaRpcTool(
         payload: {
           error: {
             code: -32010,
-            message: 'Conserved public RPC relay budget for secondary candidates',
+            message: isUnindexedPublicNode
+              ? 'PublicNode free tier disables getTokenLargestAccounts secondary index (configure indexed RPC in Settings for on-chain top-10)'
+              : 'Conserved public RPC relay budget for secondary candidates',
           },
         },
       };
