@@ -18,11 +18,11 @@ interface CacheItem<T> {
 }
 
 const responseCache = new Map<string, CacheItem<unknown>>();
-let lastPublicNetworkCallAt = 0;
+let publicCallTimestamps: number[] = [];
 
 export function clearToolCache(): void {
   responseCache.clear();
-  lastPublicNetworkCallAt = 0;
+  publicCallTimestamps = [];
 }
 
 export function looksLikeSolanaAddress(input: string): boolean {
@@ -53,7 +53,7 @@ export function buildCoinGeckoRequest(
   }
   return {
     url: `https://api.geckoterminal.com/api/v2${cleanPath}`,
-    headers: { Accept: 'application/json;version=20230302' },
+    headers: { Accept: 'application/json' },
   };
 }
 
@@ -151,13 +151,20 @@ export async function fetchCoinGeckoTracked<T>(
     }
   }
 
-  // Shared polite spacing on $0 public tier prevents Cloudflare 429 bursts (which omit CORS headers)
+  // Adaptive spacing on $0 public tier stays inside GeckoTerminal's burst window (2 rapid, then ~6.5s/call)
   const minGap =
-    options.minPublicGapMs ?? (settings.coingeckoTier === 'public' ? 2800 : 0);
-  if (minGap > 0 && lastPublicNetworkCallAt > 0) {
-    const elapsed = nowFn() - lastPublicNetworkCallAt;
-    if (elapsed < minGap) {
-      await sleep(minGap - elapsed);
+    options.minPublicGapMs ?? (settings.coingeckoTier === 'public' ? 6500 : 0);
+  if (minGap > 0) {
+    const now = nowFn();
+    publicCallTimestamps = publicCallTimestamps.filter((ts) => now - ts < 16_000);
+    if (publicCallTimestamps.length > 0) {
+      const lastTs = publicCallTimestamps[publicCallTimestamps.length - 1];
+      const requiredGap =
+        publicCallTimestamps.length === 1 ? Math.min(minGap, 2200) : Math.max(minGap, 6500);
+      const elapsed = now - lastTs;
+      if (elapsed < requiredGap) {
+        await sleep(requiredGap - elapsed);
+      }
     }
   }
 
@@ -167,7 +174,7 @@ export async function fetchCoinGeckoTracked<T>(
 
   while (true) {
     const started = nowFn();
-    if (minGap > 0) lastPublicNetworkCallAt = started;
+    if (minGap > 0) publicCallTimestamps.push(started);
     try {
       const response = await fetchImpl(url, { headers });
       const latencyMs = Math.max(0, nowFn() - started);
