@@ -159,8 +159,7 @@ export async function fetchCoinGeckoTracked<T>(
     publicCallTimestamps = publicCallTimestamps.filter((ts) => now - ts < 16_000);
     if (publicCallTimestamps.length > 0) {
       const lastTs = publicCallTimestamps[publicCallTimestamps.length - 1];
-      const requiredGap =
-        publicCallTimestamps.length === 1 ? Math.min(minGap, 2200) : Math.max(minGap, 6500);
+      const requiredGap = Math.max(minGap, 6500);
       const elapsed = now - lastTs;
       if (elapsed < requiredGap) {
         await sleep(requiredGap - elapsed);
