@@ -392,13 +392,19 @@ export async function runSentinelMission(
   emitProgress();
 
   const step5Start = nowFn();
-  // Sort alerts: WATCH first, then FLAG, then REJECT, breaking ties by lowest risk score
+  // Sort alerts: WATCH first, then FLAG, then REJECT; prefer verified OHLCV sparklines on close scores
   const verdictOrder: Record<Verdict, number> = { WATCH: 0, FLAG: 1, REJECT: 2 };
   scoredAlerts.sort((a, b) => {
     if (verdictOrder[a.verdict] !== verdictOrder[b.verdict]) {
       return verdictOrder[a.verdict] - verdictOrder[b.verdict];
     }
-    return a.score.totalScore - b.score.totalScore;
+    const diff = a.score.totalScore - b.score.totalScore;
+    if (Math.abs(diff) <= 8) {
+      const aHasOhlcv = a.momentum.candleCount >= 2 ? 0 : 1;
+      const bHasOhlcv = b.momentum.candleCount >= 2 ? 0 : 1;
+      if (aHasOhlcv !== bHasOhlcv) return aHasOhlcv - bHasOhlcv;
+    }
+    return diff;
   });
 
   for (const alert of scoredAlerts) {

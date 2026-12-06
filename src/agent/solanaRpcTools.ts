@@ -257,13 +257,29 @@ export async function runVerifySolanaRpcTool(
   }
 
   // Step 3b: Live getTokenLargestAccounts (top-10 holder concentration)
-  const largestRes = await postJsonRpc<RpcLargestAccountsPayload>(
-    usedRpc,
-    'getTokenLargestAccounts',
-    [mintAddress],
-    fetchImpl,
-    nowFn,
-  );
+  const shouldCallRpcLargest =
+    options.allowCoinGeckoTokenInfoFallback !== false ||
+    !usedRpc.includes('solana.api.pocket.network');
+  const largestRes = shouldCallRpcLargest
+    ? await postJsonRpc<RpcLargestAccountsPayload>(
+        usedRpc,
+        'getTokenLargestAccounts',
+        [mintAddress],
+        fetchImpl,
+        nowFn,
+      )
+    : {
+        ok: true,
+        httpStatus: 200,
+        latencyMs: 0,
+        fetchedAtUtc: new Date(nowFn()).toISOString(),
+        payload: {
+          error: {
+            code: -32010,
+            message: 'Conserved public RPC relay budget for secondary candidates',
+          },
+        },
+      };
 
   let top10ConcentrationPct: number | null = null;
   let concentrationSource: SolanaAuthorityVerification['concentrationSource'] = 'unverified';
