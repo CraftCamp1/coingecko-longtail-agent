@@ -73,7 +73,7 @@ export function App() {
             rules: activeRules,
             settings: activeSettings,
             bypassCache: overrides?.bypassCache ?? false,
-            pacingMs: activeSettings.coingeckoTier === 'public' ? 6500 : 150,
+            pacingMs: activeSettings.coingeckoTier === 'public' ? 7800 : 150,
           },
           {
             onUpdate: (snapshot) => {

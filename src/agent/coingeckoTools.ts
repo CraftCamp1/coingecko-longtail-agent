@@ -151,15 +151,15 @@ export async function fetchCoinGeckoTracked<T>(
     }
   }
 
-  // Adaptive spacing on $0 public tier stays inside GeckoTerminal's burst window (2 rapid, then ~6.5s/call)
+  // Adaptive spacing on $0 public tier stays strictly inside GeckoTerminal's ~7.8s/call public refill
   const minGap =
-    options.minPublicGapMs ?? (settings.coingeckoTier === 'public' ? 6500 : 0);
+    options.minPublicGapMs ?? (settings.coingeckoTier === 'public' ? 7800 : 0);
   if (minGap > 0) {
     const now = nowFn();
-    publicCallTimestamps = publicCallTimestamps.filter((ts) => now - ts < 16_000);
+    publicCallTimestamps = publicCallTimestamps.filter((ts) => now - ts < 30_000);
     if (publicCallTimestamps.length > 0) {
       const lastTs = publicCallTimestamps[publicCallTimestamps.length - 1];
-      const requiredGap = Math.max(minGap, 6500);
+      const requiredGap = Math.max(minGap, 7800);
       const elapsed = now - lastTs;
       if (elapsed < requiredGap) {
         await sleep(requiredGap - elapsed);
@@ -173,9 +173,9 @@ export async function fetchCoinGeckoTracked<T>(
 
   while (true) {
     const started = nowFn();
-    if (minGap > 0) publicCallTimestamps.push(started);
     try {
       const response = await fetchImpl(url, { headers });
+      if (minGap > 0) publicCallTimestamps.push(nowFn());
       const latencyMs = Math.max(0, nowFn() - started);
       const fetchedAtUtc = new Date(nowFn()).toISOString();
 
