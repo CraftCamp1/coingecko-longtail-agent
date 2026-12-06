@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildCoinGeckoRequest, computeOhlcvMetrics, looksLikeSolanaAddress } from './coingeckoTools.ts';
+import {
+  buildCoinGeckoRequest,
+  clearToolCache,
+  computeOhlcvMetrics,
+  fetchCoinGeckoTracked,
+  looksLikeSolanaAddress,
+} from './coingeckoTools.ts';
 import { computeTop10ConcentrationPct } from './solanaRpcTools.ts';
 import type { ScreenedPool } from './types.ts';
 
@@ -80,5 +86,29 @@ describe('coingeckoTools & solanaRpcTools helpers', () => {
     expect(m.returnPct).toBeCloseTo(22, 1);
     expect(m.candles[0].timestamp).toBe(1700000300);
     expect(m.candles[3].timestamp).toBe(1700001200);
+  });
+
+  it('records public pacer completion even when fetch throws a network/CORS error', async () => {
+    clearToolCache();
+    let calls = 0;
+    const mockFetch: typeof fetch = async () => {
+      calls += 1;
+      if (calls === 1) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+    const first = await fetchCoinGeckoTracked(
+      '/test/fail-once',
+      { coingeckoTier: 'public', coingeckoApiKey: '' },
+      { fetchImpl: mockFetch, minPublicGapMs: 0 },
+    );
+    expect(first.ok).toBe(false);
+    expect(first.status).toBe(0);
+    const second = await fetchCoinGeckoTracked<{ ok: boolean }>(
+      '/test/after-fail',
+      { coingeckoTier: 'public', coingeckoApiKey: '' },
+      { fetchImpl: mockFetch, minPublicGapMs: 0 },
+    );
+    expect(second.ok).toBe(true);
+    expect(second.data?.ok).toBe(true);
   });
 });

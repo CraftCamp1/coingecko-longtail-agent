@@ -73,7 +73,7 @@ export function App() {
             rules: activeRules,
             settings: activeSettings,
             bypassCache: overrides?.bypassCache ?? false,
-            pacingMs: activeSettings.coingeckoTier === 'public' ? 7800 : 150,
+            pacingMs: activeSettings.coingeckoTier === 'public' ? 9500 : 150,
           },
           {
             onUpdate: (snapshot) => {
@@ -230,6 +230,7 @@ export function App() {
               <button
                 type="button"
                 className={feed === 'new_pools' ? 'active' : ''}
+                disabled={running}
                 onClick={() => {
                   setFeed('new_pools');
                   void executeMission({ feed: 'new_pools' });
@@ -240,6 +241,7 @@ export function App() {
               <button
                 type="button"
                 className={feed === 'trending_pools' ? 'active' : ''}
+                disabled={running}
                 onClick={() => {
                   setFeed('trending_pools');
                   void executeMission({ feed: 'trending_pools' });

@@ -18,11 +18,14 @@ interface CacheItem<T> {
 }
 
 const responseCache = new Map<string, CacheItem<unknown>>();
-let publicCallTimestamps: number[] = [];
+const DEFAULT_PUBLIC_MIN_GAP_MS = 9_500;
+let publicPacerChain: Promise<void> = Promise.resolve();
+let lastPublicCompletedMs = 0;
 
 export function clearToolCache(): void {
   responseCache.clear();
-  publicCallTimestamps = [];
+  publicPacerChain = Promise.resolve();
+  lastPublicCompletedMs = 0;
 }
 
 export function looksLikeSolanaAddress(input: string): boolean {
@@ -151,90 +154,100 @@ export async function fetchCoinGeckoTracked<T>(
     }
   }
 
-  // Adaptive spacing on $0 public tier stays strictly inside GeckoTerminal's ~7.8s/call public refill
+  // Serialize and space $0 public calls post-response (>= 9.5s) to stay strictly inside Cloudflare edge limits
   const minGap =
-    options.minPublicGapMs ?? (settings.coingeckoTier === 'public' ? 7800 : 0);
-  if (minGap > 0) {
-    const now = nowFn();
-    publicCallTimestamps = publicCallTimestamps.filter((ts) => now - ts < 30_000);
-    if (publicCallTimestamps.length > 0) {
-      const lastTs = publicCallTimestamps[publicCallTimestamps.length - 1];
-      const requiredGap = Math.max(minGap, 7800);
-      const elapsed = now - lastTs;
+    options.minPublicGapMs ?? (settings.coingeckoTier === 'public' ? DEFAULT_PUBLIC_MIN_GAP_MS : 0);
+
+  const runRequest = async (): Promise<FetchJsonResult<T>> => {
+    if (minGap > 0 && lastPublicCompletedMs > 0) {
+      const requiredGap = Math.max(minGap, DEFAULT_PUBLIC_MIN_GAP_MS);
+      const elapsed = nowFn() - lastPublicCompletedMs;
       if (elapsed < requiredGap) {
         await sleep(requiredGap - elapsed);
       }
     }
-  }
 
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const maxRetries = options.maxRetries ?? 1;
-  let attempt = 0;
+    const fetchImpl = options.fetchImpl ?? fetch;
+    const maxRetries = options.maxRetries ?? 1;
+    let attempt = 0;
 
-  while (true) {
-    const started = nowFn();
-    try {
-      const response = await fetchImpl(url, { headers });
-      if (minGap > 0) publicCallTimestamps.push(nowFn());
-      const latencyMs = Math.max(0, nowFn() - started);
-      const fetchedAtUtc = new Date(nowFn()).toISOString();
+    while (true) {
+      const started = nowFn();
+      try {
+        const response = await fetchImpl(url, { headers });
+        if (minGap > 0) lastPublicCompletedMs = nowFn();
+        const latencyMs = Math.max(0, nowFn() - started);
+        const fetchedAtUtc = new Date(nowFn()).toISOString();
 
-      if (response.status === 429) {
-        const retryHeader = toNum(response.headers?.get?.('retry-after'));
-        const retrySec = retryHeader && retryHeader > 0 ? retryHeader : 10;
-        if (attempt < maxRetries && retrySec <= 3) {
-          attempt += 1;
-          await sleep(retrySec * 1000);
-          continue;
+        if (response.status === 429) {
+          const retryHeader = toNum(response.headers?.get?.('retry-after'));
+          const retrySec = retryHeader && retryHeader > 0 ? retryHeader : 10;
+          if (attempt < maxRetries && retrySec <= 3) {
+            attempt += 1;
+            await sleep(retrySec * 1000);
+            continue;
+          }
+          return {
+            ok: false,
+            status: 429,
+            latencyMs,
+            fetchedAtUtc,
+            sourceUrl: url,
+            rateLimited: true,
+            retryAfterSec: retrySec,
+            error: `CoinGecko HTTP 429 rate limited (retry after ${retrySec}s)`,
+          };
         }
-        return {
-          ok: false,
-          status: 429,
-          latencyMs,
-          fetchedAtUtc,
-          sourceUrl: url,
-          rateLimited: true,
-          retryAfterSec: retrySec,
-          error: `CoinGecko HTTP 429 rate limited (retry after ${retrySec}s)`,
-        };
-      }
 
-      if (!response.ok) {
+        if (!response.ok) {
+          return {
+            ok: false,
+            status: response.status,
+            latencyMs,
+            fetchedAtUtc,
+            sourceUrl: url,
+            error: `CoinGecko HTTP ${response.status}`,
+          };
+        }
+
+        const data = (await response.json()) as T;
+        responseCache.set(cacheKey, {
+          value: data,
+          fetchedAtUtc,
+          expiresAt: nowFn() + CACHE_TTL_MS,
+        });
         return {
-          ok: false,
+          ok: true,
           status: response.status,
           latencyMs,
           fetchedAtUtc,
           sourceUrl: url,
-          error: `CoinGecko HTTP ${response.status}`,
+          data,
+        };
+      } catch (err) {
+        if (minGap > 0) lastPublicCompletedMs = nowFn();
+        return {
+          ok: false,
+          status: 0,
+          latencyMs: Math.max(0, nowFn() - started),
+          fetchedAtUtc: new Date(nowFn()).toISOString(),
+          sourceUrl: url,
+          error: err instanceof Error ? err.message : 'Network request failed',
         };
       }
-
-      const data = (await response.json()) as T;
-      responseCache.set(cacheKey, {
-        value: data,
-        fetchedAtUtc,
-        expiresAt: nowFn() + CACHE_TTL_MS,
-      });
-      return {
-        ok: true,
-        status: response.status,
-        latencyMs,
-        fetchedAtUtc,
-        sourceUrl: url,
-        data,
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        status: 0,
-        latencyMs: Math.max(0, nowFn() - started),
-        fetchedAtUtc: new Date(nowFn()).toISOString(),
-        sourceUrl: url,
-        error: err instanceof Error ? err.message : 'Network request failed',
-      };
     }
+  };
+
+  if (minGap <= 0) {
+    return runRequest();
   }
+
+  const queued = publicPacerChain.then(runRequest);
+  publicPacerChain = queued.then(
+    () => undefined,
+    () => undefined,
+  );
+  return queued;
 }
 
 export function normalizePools(
